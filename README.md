@@ -1,6 +1,6 @@
 # myice.hockey → Google Calendar Sync
 
-Daily job that syncs your myice.hockey games and trainings into Google Calendar — **including entries awaiting your response**, which myice's own iCal export silently drops (it only exports `health_status` `1`, "Gesund"). Runs serverless on AWS Lambda + EventBridge Scheduler.
+Scheduled job (hourly, 06:00–22:00 Swiss time by default) that syncs your myice.hockey games and trainings into Google Calendar — **including entries awaiting your response**, which myice's own iCal export silently drops (it only exports `health_status` `1`, "Gesund"). Runs serverless on AWS Lambda + EventBridge Scheduler.
 
 ## How it differs from a plain iCal sync
 
@@ -85,7 +85,7 @@ Open `deploy.sh` and edit the config block at the top (`REGION`, `SSM_PARAM_NAME
 > [!WARNING]
 > **`deploy.sh` only pre-flight-checks the Google service-account parameter** (`/myice-sync/google-service-account`, its `SSM_PARAM_NAME`). It does **not** check `/myice-sync/myice-credentials` — that parameter's name comes from each config entry's `myice_credentials_param` and is read only at runtime, inside the Lambda.
 >
-> A deploy therefore succeeds even with the myice credentials missing entirely. You will not find out at deploy time: the sync fails on its **first invocation** instead, which on a daily schedule can mean waiting for the failure alert email. **Create the myice-credentials SecureString yourself (step 3 above) before the first run.** Running `./run-local.sh` once is the quickest way to confirm it works — it exercises the same credential lookup and surfaces the problem immediately.
+> A deploy therefore succeeds even with the myice credentials missing entirely. You will not find out at deploy time: the sync fails on its **first invocation** instead, which can mean waiting for the next scheduled run and its failure alert email. **Create the myice-credentials SecureString yourself (step 3 above) before the first run.** Running `./run-local.sh` once is the quickest way to confirm it works — it exercises the same credential lookup and surfaces the problem immediately.
 
 Create a `sync_configs.py` file in the project root with your club configurations:
 
@@ -110,7 +110,7 @@ This script will:
 2. Create an IAM role granting `ssm:GetParameter` on both SSM parameters (per `lambda-policy.json`) and permission to write CloudWatch logs. Note this grants *permission to read* both parameters; it does not verify both *exist* — only the service-account one is checked (see the warning above).
 3. Verify the `/myice-sync/google-service-account` parameter exists, and abort with instructions if it doesn't.
 4. Create/update the Lambda function.
-5. Create/update the daily EventBridge Scheduler schedule (with its own dedicated execution role, scoped to just invoking this one function).
+5. Create/update the EventBridge Scheduler schedule (`SCHEDULE_EXPRESSION` in `SCHEDULE_TIMEZONE`; hourly 06:00–22:00 `Europe/Zurich` by default) (with its own dedicated execution role, scoped to just invoking this one function).
 
 ---
 
@@ -162,9 +162,9 @@ See [docs/dry-run.md](docs/dry-run.md) for the full set of flags, the report for
 
 ## 7. Removing a Feed (Purge)
 
-If you stop needing a club feed (season's over, you left the club, etc.), its already-synced events won't clean themselves up on their own — the daily sync only removes events that *disappear from the myice feed*, not ones you've simply removed from `sync_configs.py`. For that, there's a separate, explicitly-invoked purge mode.
+If you stop needing a club feed (season's over, you left the club, etc.), its already-synced events won't clean themselves up on their own — the scheduled sync only removes events that *disappear from the myice feed*, not ones you've simply removed from `sync_configs.py`. For that, there's a separate, explicitly-invoked purge mode.
 
-**This never runs automatically.** The daily schedule always invokes the Lambda with an empty payload, so purge only fires when you deliberately ask for it. It also defaults to a **dry run** — nothing is deleted unless you explicitly confirm.
+**This never runs automatically.** The schedule always invokes the Lambda with an empty payload, so purge only fires when you deliberately ask for it. It also defaults to a **dry run** — nothing is deleted unless you explicitly confirm.
 
 ### Locally, via the CLI (easier)
 
@@ -223,8 +223,8 @@ Both `calendar_id` and `uid_prefix` are required in the payload — the Lambda r
 
 | Resource | Usage | Cost |
 |---|---|---|
-| Lambda | ~30 invocations/month (daily schedule), 256 MB, up to 120s timeout | Free tier (1M requests + 400,000 GB-seconds/month free) |
-| EventBridge Scheduler | 1 daily schedule | Free |
+| Lambda | ~520 invocations/month (hourly 06:00–22:00), 256 MB, ~17s each (~2,500 GB-s/month), up to 120s timeout | Free tier (1M requests + 400,000 GB-seconds/month free) |
+| EventBridge Scheduler | 1 schedule (~520 invocations/month) | Free |
 | SSM Parameter Store | 2 SecureString params | Free |
 | CloudWatch Logs | small log volume | Free tier |
 | S3 (optional) | only if a club sets `respect_manual_deletions`; one small JSON object | Free tier / negligible |

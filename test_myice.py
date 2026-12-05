@@ -108,6 +108,22 @@ class RecordToBody(unittest.TestCase):
         self.assertEqual(
             body["extendedProperties"]["private"]["source"], "myice-calendar-sync")
 
+    def test_game_feed_is_labelled_game(self):
+        body = lf.record_to_google_body(
+            record(), config(myice_event_type="g"), "sync", "confirmed")
+        self.assertEqual(body["extendedProperties"]["private"]["kind"], "game")
+
+    def test_training_feed_is_labelled_training(self):
+        body = lf.record_to_google_body(
+            record(), config(myice_event_type="p"), "sync", "confirmed")
+        self.assertEqual(body["extendedProperties"]["private"]["kind"], "training")
+
+    def test_no_event_type_means_no_kind_label(self):
+        body = lf.record_to_google_body(record(), config(), "sync", "confirmed")
+        self.assertNotIn("kind", body["extendedProperties"]["private"])
+        self.assertEqual(
+            body["extendedProperties"]["private"]["source"], "myice-calendar-sync")
+
     def test_always_returns_a_body_even_for_past_events(self):
         # Past-event policy lives in plan_sync, not the mapper.
         body = lf.record_to_google_body(

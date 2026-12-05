@@ -67,6 +67,10 @@ def list_existing_synced_events(service, calendar_id: str, uid_prefix: str) -> d
 # Fields we actually control and want to detect changes in. Google adds many
 # other fields to an event resource (etag, sequence, creator, ...) that we
 # never set ourselves, so comparing the whole object would always show a diff.
+# extendedProperties is left out on purpose even though we write it (the
+# `source` tag and the `kind` label): adding it would rewrite every future
+# event once just to install `kind`, which ehcw-trainings can already infer
+# from the iCalUID. Existing events pick the label up when they next change.
 _COMPARE_FIELDS = ("summary", "location", "description", "colorId", "start", "end")
 
 

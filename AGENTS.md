@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository.
 
 ## What this project is
 
-A single AWS Lambda function that syncs myice.hockey games and trainings into Google Calendar on a daily schedule (AWS Lambda + EventBridge Scheduler). It is myice-only — there is no generic iCal-feed mode. Rather than consuming myice's own public iCal export (which silently omits pending/"Temporär" entries), it logs in and calls the authenticated `playersfilter` endpoint the myice web app itself uses. No database — Google Calendar's `events.import()` (keyed on a namespaced `iCalUID`) is what makes create/update idempotent. See `README.md` for the full user-facing setup and usage guide; this file is about *working on the code itself*.
+A single AWS Lambda function that syncs myice.hockey games and trainings into Google Calendar on a schedule (hourly 06:00–22:00 Europe/Zurich; AWS Lambda + EventBridge Scheduler). It is myice-only — there is no generic iCal-feed mode. Rather than consuming myice's own public iCal export (which silently omits pending/"Temporär" entries), it logs in and calls the authenticated `playersfilter` endpoint the myice web app itself uses. No database — Google Calendar's `events.import()` (keyed on a namespaced `iCalUID`) is what makes create/update idempotent. See `README.md` for the full user-facing setup and usage guide; this file is about *working on the code itself*.
 
 ## Setup
 
@@ -28,7 +28,7 @@ Installs runtime deps (`requests`, `google-api-python-client`, `google-auth`, `g
 
 - `lambda_function.py` — the Lambda entry point and myice-specific mapping layer:
   - `handler(event, context)` — branches into one of two modes based on the invocation payload:
-    1. **Purge mode** — triggered only by an explicit `{"action": "purge", ...}` payload. Never reachable from the daily schedule (which always invokes with an empty event).
+    1. **Purge mode** — triggered only by an explicit `{"action": "purge", ...}` payload. Never reachable from the schedule (which always invokes with an empty event).
     2. **Sync mode** (default) — loads club configs (`sync_configs.py`'s `CONFIGS`), validates them (`validate_configs()`), and syncs each one via `sync_club()`.
   - `classify()` — maps a record's `health_status` to a `(action, google_status)` pair; see `docs/statuses.md`.
   - `build_feed()` — turns myice records into the `{uid: body}` maps `plan_sync()` consumes, including derived preparation (`prep_body()`) and duty (`duty_bodies()`) entries.
@@ -43,7 +43,7 @@ Installs runtime deps (`requests`, `google-api-python-client`, `google-auth`, `g
 ## Things that look redundant but aren't — don't "clean up" without reading the comment first
 
 - **The past-event guard checks `feed_uids`, not just `feed_bodies`, for the deletion pass** (`plan_sync()` in `calendar_sync.py`). `feed_uids` includes every UID currently in the feed, even ones `plan_sync` itself will skip creating/updating because they're in the past; this is what stops the deletion pass from removing an already-synced past event just because it was filtered out of `feed_bodies` this run.
-- **`_COMPARE_FIELDS` is a narrow, explicit tuple**, not a full dict comparison of the Google event resource. Google's API adds fields (`etag`, `sequence`, `creator`, `htmlLink`, ...) that this code never sets — comparing the whole object would make every event look "changed" on every run, defeating the unchanged-skip optimization. Only widen this list when adding a new field this code itself writes.
+- **`_COMPARE_FIELDS` is a narrow, explicit tuple**, not a full dict comparison of the Google event resource. Google's API adds fields (`etag`, `sequence`, `creator`, `htmlLink`, ...) that this code never sets — comparing the whole object would make every event look "changed" on every run, defeating the unchanged-skip optimization. Only widen this list when adding a new field this code itself writes — with one deliberate exception: `extendedProperties` (the `source` tag and the `kind` label) stays out. Widening it to install `kind` would rewrite every future event once for a label `ehcw-trainings` can already infer from the `iCalUID`; existing events pick it up when they next change. The `kind` values (`game`/`training`/`prep`/`duty`) are a contract with `ehcw-trainings` — don't rename them without changing its `overlap.py` too.
 - **`events().import_()` is used deliberately instead of `events().insert()`/`update()`** — `import_()` matches on `iCalUID`, which is what makes re-running the sync idempotent without a database. Don't swap this out.
 - **`events.import()` requires an explicit `timeZone` alongside any `dateTime` field.** Omitting it throws `400 "Missing time zone definition"` — this bit us once already (see git history). Any new datetime field written to the Google event body needs the same treatment.
 - **Purge defaults to `dry_run=True`** and requires `confirm: true` in the payload to actually delete, plus both `calendar_id` and `uid_prefix` explicitly (no defaults, no guessing). Keep this guarded — it's the one genuinely destructive code path in the project.

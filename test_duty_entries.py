@@ -29,6 +29,17 @@ class DutyBodies(unittest.TestCase):
         rec, cfg, body = parent(duty_names=["Brown", "John Doe"])
         self.assertEqual(len(lf.duty_bodies(rec, cfg, body, "confirmed")), 2)
 
+    def test_duty_is_labelled_duty(self):
+        # A duty entry shares its game's exact start/end, so ehcw-trainings
+        # must be able to tell it apart from the game itself.
+        rec, cfg, body = parent(duty_names=["John Doe"], myice_event_type="g")
+        duties = lf.duty_bodies(rec, cfg, body, "confirmed").values()
+        self.assertTrue(duties)
+        for duty in duties:
+            self.assertEqual(duty["extendedProperties"]["private"]["kind"], "duty")
+        # The duty's private dict must not alias the parent's.
+        self.assertEqual(body["extendedProperties"]["private"]["kind"], "game")
+
     def test_summary_defaults_to_the_matched_line(self):
         rec, cfg, body = parent(duty_names=["John Doe"])
         summaries = [b["summary"] for b in lf.duty_bodies(rec, cfg, body, "confirmed").values()]

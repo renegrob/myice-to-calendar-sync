@@ -278,6 +278,13 @@ def _format_summary(template: str, values: dict) -> str:
     return _WS_RE.sub(" ", text).strip()
 
 
+# The `kind` written to every event's extendedProperties.private. ehcw-trainings
+# reads it to decide which of its plan events a myice entry replaces (a game
+# replaces a game, a training a training; prep and duty entries replace
+# nothing). It falls back to parsing the iCalUID when the label is absent.
+KIND_BY_EVENT_TYPE = {"g": "game", "p": "training"}
+
+
 def record_to_google_body(record: dict, config: dict, action: str, google_status: str) -> dict:
     """
     Map a myice record to a Google event body.
@@ -297,10 +304,16 @@ def record_to_google_body(record: dict, config: dict, action: str, google_status
         template = config.get("summary_format", "{summary}")
         color_id = config.get("color_id")
 
+    private = {"source": SOURCE_TAG}
+    # .get: validate_configs guarantees the key on every real config.
+    kind = KIND_BY_EVENT_TYPE.get(config.get("myice_event_type"))
+    if kind:
+        private["kind"] = kind
+
     body = {
         "summary": _format_summary(template, values),
         "status": google_status or "confirmed",
-        "extendedProperties": {"private": {"source": SOURCE_TAG}},
+        "extendedProperties": {"private": private},
         "start": {"dateTime": start.isoformat(), "timeZone": tz_name},
         "end": {"dateTime": end.isoformat(), "timeZone": tz_name},
         "reminders": {"useDefault": True},
@@ -389,7 +402,7 @@ def prep_body(record: dict, config: dict, google_status: str) -> dict | None:
     body = {
         "summary": _format_summary(template, values),
         "status": google_status or "confirmed",
-        "extendedProperties": {"private": {"source": SOURCE_TAG}},
+        "extendedProperties": {"private": {"source": SOURCE_TAG, "kind": "prep"}},
         "start": {"dateTime": begins.isoformat(), "timeZone": tz_name},
         "end": {"dateTime": start.isoformat(), "timeZone": tz_name},
         "reminders": {"useDefault": True},
@@ -443,7 +456,7 @@ def duty_bodies(record: dict, config: dict, parent_body: dict, google_status: st
         body = {
             "summary": summary,
             "status": google_status or "confirmed",
-            "extendedProperties": {"private": {"source": SOURCE_TAG}},
+            "extendedProperties": {"private": {"source": SOURCE_TAG, "kind": "duty"}},
             "start": dict(parent_body["start"]),
             "end": dict(parent_body["end"]),
             "reminders": {"useDefault": True},
