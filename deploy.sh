@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploys the myice-calendar-sync Lambda + daily EventBridge Scheduler schedule.
+# Deploys the myice-calendar-sync Lambda + its EventBridge Scheduler schedule.
 # Prerequisites:
 #   - AWS CLI configured (aws configure) with a user/role that can create
 #     IAM roles, Lambda functions, EventBridge Scheduler schedules, SNS
@@ -27,7 +27,8 @@ rm -f 'function.zip'
 FUNCTION_NAME="myice-calendar-sync"
 REGION="eu-central-2"
 SSM_PARAM_NAME="/myice-sync/google-service-account"
-SCHEDULE_EXPRESSION="cron(0 5 * * ? *)"   # 05:00 UTC daily - edit as needed
+SCHEDULE_EXPRESSION="cron(0 6-22 * * ? *)" # hourly 06:00-22:00, in the tz below
+SCHEDULE_TIMEZONE="Europe/Zurich"          # DST-safe local hours
 ROLE_NAME="myice-calendar-sync-role"
 LAMBDA_TIMEOUT=120                        # seconds - headroom for a first
                                            # sync of a new feed (many creates)
@@ -199,10 +200,14 @@ aws iam put-role-policy \
 SCHEDULER_ROLE_ARN="arn:aws:iam::${ACCOUNT_ID}:role/${SCHEDULER_ROLE_NAME}"
 
 echo "== 7/8 Creating/updating EventBridge Scheduler schedule =="
+# The "-daily" name predates the hourly schedule. It is the key this script
+# updates by, so renaming it would leave the old schedule running alongside a
+# new one - keep it.
 if aws scheduler get-schedule --name "${FUNCTION_NAME}-daily" --region "$REGION" >/dev/null 2>&1; then
   aws scheduler update-schedule \
     --name "${FUNCTION_NAME}-daily" \
     --schedule-expression "$SCHEDULE_EXPRESSION" \
+    --schedule-expression-timezone "$SCHEDULE_TIMEZONE" \
     --flexible-time-window "Mode=OFF" \
     --target "{\"RoleArn\":\"$SCHEDULER_ROLE_ARN\",\"Arn\":\"$FUNCTION_ARN\"}" \
     --region "$REGION" >/dev/null
@@ -210,6 +215,7 @@ else
   aws scheduler create-schedule \
     --name "${FUNCTION_NAME}-daily" \
     --schedule-expression "$SCHEDULE_EXPRESSION" \
+    --schedule-expression-timezone "$SCHEDULE_TIMEZONE" \
     --flexible-time-window "Mode=OFF" \
     --target "{\"RoleArn\":\"$SCHEDULER_ROLE_ARN\",\"Arn\":\"$FUNCTION_ARN\"}" \
     --region "$REGION" >/dev/null
@@ -251,7 +257,7 @@ fi
 
 echo "== Done =="
 echo "Function: $FUNCTION_ARN"
-echo "Schedule: $SCHEDULE_EXPRESSION (via EventBridge Scheduler)"
+echo "Schedule: $SCHEDULE_EXPRESSION [$SCHEDULE_TIMEZONE] (via EventBridge Scheduler)"
 echo ""
 echo "Test it manually with:"
 echo "  aws lambda invoke --function-name $FUNCTION_NAME --region $REGION --log-type Tail out.json && cat out.json"

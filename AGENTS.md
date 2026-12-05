@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository.
 
 ## What this project is
 
-A single AWS Lambda function that syncs myice.hockey games and trainings into Google Calendar on a daily schedule (AWS Lambda + EventBridge Scheduler). It is myice-only — there is no generic iCal-feed mode. Rather than consuming myice's own public iCal export (which silently omits pending/"Temporär" entries), it logs in and calls the authenticated `playersfilter` endpoint the myice web app itself uses. No database — Google Calendar's `events.import()` (keyed on a namespaced `iCalUID`) is what makes create/update idempotent. See `README.md` for the full user-facing setup and usage guide; this file is about *working on the code itself*.
+A single AWS Lambda function that syncs myice.hockey games and trainings into Google Calendar on a schedule (hourly 06:00–22:00 Europe/Zurich; AWS Lambda + EventBridge Scheduler). It is myice-only — there is no generic iCal-feed mode. Rather than consuming myice's own public iCal export (which silently omits pending/"Temporär" entries), it logs in and calls the authenticated `playersfilter` endpoint the myice web app itself uses. No database — Google Calendar's `events.import()` (keyed on a namespaced `iCalUID`) is what makes create/update idempotent. See `README.md` for the full user-facing setup and usage guide; this file is about *working on the code itself*.
 
 ## Setup
 
@@ -28,7 +28,7 @@ Installs runtime deps (`requests`, `google-api-python-client`, `google-auth`, `g
 
 - `lambda_function.py` — the Lambda entry point and myice-specific mapping layer:
   - `handler(event, context)` — branches into one of two modes based on the invocation payload:
-    1. **Purge mode** — triggered only by an explicit `{"action": "purge", ...}` payload. Never reachable from the daily schedule (which always invokes with an empty event).
+    1. **Purge mode** — triggered only by an explicit `{"action": "purge", ...}` payload. Never reachable from the schedule (which always invokes with an empty event).
     2. **Sync mode** (default) — loads club configs (`sync_configs.py`'s `CONFIGS`), validates them (`validate_configs()`), and syncs each one via `sync_club()`.
   - `classify()` — maps a record's `health_status` to a `(action, google_status)` pair; see `docs/statuses.md`.
   - `build_feed()` — turns myice records into the `{uid: body}` maps `plan_sync()` consumes, including derived preparation (`prep_body()`) and duty (`duty_bodies()`) entries.
