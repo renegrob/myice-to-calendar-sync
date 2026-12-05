@@ -21,6 +21,14 @@ class PrepEnabled(unittest.TestCase):
         cfg, body = parent(prep_minutes=60)
         self.assertIsNotNone(lf.prep_body(record(), cfg, "confirmed"))
 
+    def test_prep_is_labelled_prep(self):
+        # ehcw-trainings reads this label: a Garderobe block must never be
+        # mistaken for the game it precedes.
+        cfg, body = parent(prep_minutes=60, myice_event_type="g")
+        private = lf.prep_body(record(), cfg, "confirmed")["extendedProperties"]["private"]
+        self.assertEqual(private["kind"], "prep")
+        self.assertEqual(private["source"], "myice-calendar-sync")
+
     def test_zero_prep_minutes_means_no_entry_without_a_meeting_time(self):
         # Zero means "no fallback offset", so with nothing but a placeholder
         # meeting time there is no block to reserve.

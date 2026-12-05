@@ -14,6 +14,8 @@ the old project's purge mode, or delete them by hand.
 
 Concretely: `list_existing_synced_events` (in `calendar_sync.py`) only matches events whose `extendedProperties.private.source` equals `myice-calendar-sync` *and* whose `iCalUID` starts with the configured `uid_prefix`. Events tagged `aws-ical-sync` fail that filter entirely — this sync treats them as if they don't exist. Every record that was already on your calendar from the old sync will be created again under the new sync's own UID, and the old copies will sit there forever since nothing ever looks at them again.
 
+Alongside `source`, every event also carries `extendedProperties.private.kind`: `game` or `training` (from the entry's `myice_event_type`), `prep` for a preparation entry, `duty` for a duty entry. This sync never reads it; it exists for `ehcw-trainings`, which uses it to decide which of its plan events a myice entry replaces. Events written before the label existed don't have it until they next change — consumers must fall back to the `iCalUID`.
+
 ## What to do first
 
 **Before running `./run-local.sh --apply` for the first time against a calendar that has ever been synced by the old project:**
